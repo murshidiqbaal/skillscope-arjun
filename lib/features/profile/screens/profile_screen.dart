@@ -3,14 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:skill_scope/features/profile/data/models/profile_model.dart';
 import 'package:skill_scope/features/profile/screens/create_profile_screen.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../providers/profile_provider.dart';
-import '../utils/profile_pdf_generator.dart';
 import 'edit_profile_screen.dart';
 
 // ─── Design Tokens ───────────────────────────────────────────────────────────
 class _DS {
-  // Colors
   static const bg = Color(0xFF080B14);
   static const surface = Color(0xFF0F1320);
   static const surfaceCard = Color(0xFF141828);
@@ -28,8 +27,8 @@ class _DS {
   static const warning = Color(0xFFE8A020);
   static const violet = Color(0xFF7C3AED);
   static const orange = Color(0xFFFF6B35);
+  static const error = Color(0xFFFF4D6D);
 
-  // Gradients
   static const goldGradient = LinearGradient(
     colors: [Color(0xFFD4A853), Color(0xFFF5C96A), Color(0xFFD4A853)],
     stops: [0.0, 0.5, 1.0],
@@ -45,7 +44,6 @@ class _DS {
     colors: [Color(0xFF161B2E), Color(0xFF0F1320)],
   );
 
-  // Typography
   static TextStyle display(double size) => GoogleFonts.cormorantGaramond(
     fontSize: size,
     color: textPrimary,
@@ -86,7 +84,7 @@ class ProfileScreen extends ConsumerWidget {
     return profileAsync.when(
       data: (profile) {
         if (profile == null) return const CreateProfileScreen();
-        return _ProfileView(profile: profile, ref: ref);
+        return _ProfileView(profile: profile);
       },
       loading: () => const _LoadingView(),
       error: (e, s) => _ErrorView(
@@ -100,9 +98,7 @@ class ProfileScreen extends ConsumerWidget {
 // ─── Main Profile View ────────────────────────────────────────────────────────
 class _ProfileView extends ConsumerWidget {
   final Profile profile;
-  final WidgetRef ref;
-
-  const _ProfileView({required this.profile, required this.ref});
+  const _ProfileView({required this.profile});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -111,7 +107,7 @@ class _ProfileView extends ConsumerWidget {
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          _buildSliverAppBar(context),
+          _buildSliverAppBar(context, ref),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -119,19 +115,35 @@ class _ProfileView extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 28),
-                  _CareerReadinessCard(
-                    score: 78,
-                    skillsCount: profile.skills.length,
-                  ),
+
+                  // ── Bio
+                  if (profile.bio != null && profile.bio!.isNotEmpty) ...[
+                    _SectionLabel(label: 'ABOUT'),
+                    const SizedBox(height: 14),
+                    _PremiumCard(
+                      child: Text(profile.bio!, style: _DS.body(13)),
+                    ),
+                    const SizedBox(height: 28),
+                  ],
+
+                  // ── Career Status
+                  _CareerStatusRow(profile: profile),
                   const SizedBox(height: 24),
+
+                  // ── Career Readiness
+                  _CareerReadinessCard(
+                    score: _computeReadinessScore(profile),
+                    profile: profile,
+                  ),
+                  const SizedBox(height: 28),
+
+                  // ── Skills
                   _SectionLabel(label: 'SKILL ARSENAL'),
                   const SizedBox(height: 14),
                   _SkillsGrid(skills: profile.skills),
                   const SizedBox(height: 28),
-                  // _SectionLabel(label: 'LEARNING PATH'),
-                  // const SizedBox(height: 14),
-                  // const _LearningPathCard(),
-                  const SizedBox(height: 28),
+
+                  // ── Education
                   _SectionLabel(label: 'EDUCATION'),
                   const SizedBox(height: 14),
                   _InfoCard(
@@ -152,7 +164,9 @@ class _ProfileView extends ConsumerWidget {
                       content: profile.certifications!,
                     ),
                   ],
-                  const SizedBox(height: 20),
+
+                  // ── Experience
+                  const SizedBox(height: 28),
                   _SectionLabel(label: 'EXPERIENCE'),
                   const SizedBox(height: 14),
                   _InfoCard(
@@ -163,6 +177,8 @@ class _ProfileView extends ConsumerWidget {
                         _formatJsonbList(profile.experience) ??
                         'No experience details added',
                   ),
+
+                  // ── Projects
                   if (profile.projects != null &&
                       profile.projects!.isNotEmpty) ...[
                     const SizedBox(height: 14),
@@ -175,12 +191,26 @@ class _ProfileView extends ConsumerWidget {
                           'No project details added',
                     ),
                   ],
-                  // const SizedBox(height: 28),
-                  // _SectionLabel(label: 'PROFILE INSIGHTS'),
-                  // const SizedBox(height: 14),
-                  // const _InsightsRow(),
+
+                  // ── Open Source
+                  if (profile.openSourceContributions != null &&
+                      profile.openSourceContributions!.isNotEmpty) ...[
+                    const SizedBox(height: 28),
+                    _SectionLabel(label: 'OPEN SOURCE'),
+                    const SizedBox(height: 14),
+                    _InfoCard(
+                      icon: Icons.hub_outlined,
+                      iconColor: _DS.success,
+                      iconBg: _DS.successSoft,
+                      content: profile.openSourceContributions!,
+                    ),
+                  ],
+
+                  // ── Achievements
                   const SizedBox(height: 28),
                   _AchievementsRow(achievements: profile.achievements),
+
+                  // ── Languages
                   if (profile.spokenLanguages != null &&
                       profile.spokenLanguages!.isNotEmpty) ...[
                     const SizedBox(height: 28),
@@ -193,17 +223,10 @@ class _ProfileView extends ConsumerWidget {
                       content: profile.spokenLanguages!,
                     ),
                   ],
-                  const SizedBox(height: 40),
-                  _ActionButtons(
-                    onDownload: () =>
-                        ProfilePdfGenerator.generateAndDownload(profile),
-                    onEdit: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => EditProfileScreen(profile: profile),
-                      ),
-                    ),
-                  ),
+
+                  // ── Links
+                  _LinksSection(profile: profile),
+
                   const SizedBox(height: 60),
                 ],
               ),
@@ -214,7 +237,7 @@ class _ProfileView extends ConsumerWidget {
     );
   }
 
-  SliverAppBar _buildSliverAppBar(BuildContext context) {
+  SliverAppBar _buildSliverAppBar(BuildContext context, WidgetRef ref) {
     return SliverAppBar(
       expandedHeight: 280,
       pinned: true,
@@ -228,11 +251,6 @@ class _ProfileView extends ConsumerWidget {
       ),
       actions: [
         _AppBarAction(
-          icon: Icons.download_rounded,
-          onTap: () => ProfilePdfGenerator.generateAndDownload(profile),
-        ),
-        const SizedBox(width: 8),
-        _AppBarAction(
           icon: Icons.edit_outlined,
           onTap: () => Navigator.push(
             context,
@@ -241,11 +259,264 @@ class _ProfileView extends ConsumerWidget {
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
+        _AppBarAction(
+          icon: Icons.logout_rounded,
+          onTap: () async {
+            await Supabase.instance.client.auth.signOut();
+            // GoRouter / your auth redirect will handle navigation automatically
+            // via the auth state notifier. If using imperative nav:
+            // Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
+          },
+        ),
+        const SizedBox(width: 20),
       ],
       flexibleSpace: FlexibleSpaceBar(
         stretchModes: const [StretchMode.blurBackground],
         background: _HeroHeader(profile: profile),
+      ),
+    );
+  }
+}
+
+// ─── Career Status Row ────────────────────────────────────────────────────────
+class _CareerStatusRow extends StatelessWidget {
+  final Profile profile;
+  const _CareerStatusRow({required this.profile});
+
+  static const _availabilityColors = {
+    'Available': _DS.success,
+    'Open to Opportunities': _DS.gold,
+    'Not Available': _DS.error,
+  };
+
+  static const _workPrefColors = {
+    'Remote': _DS.accent,
+    'Hybrid': _DS.gold,
+    'On-site': _DS.orange,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final availability = profile.availability;
+    final workPref = profile.workPreference;
+    final yearsExp = profile.yearsOfExperience;
+    final targetRole = profile.targetRole;
+
+    final hasAny =
+        availability != null ||
+        workPref != null ||
+        yearsExp != null ||
+        targetRole != null;
+    if (!hasAny) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionLabel(label: 'CAREER STATUS'),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            gradient: _DS.cardGradient,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _DS.border),
+          ),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (availability != null)
+                _StatusBadge(
+                  icon: Icons.circle_notifications_outlined,
+                  label: availability,
+                  color: _availabilityColors[availability] ?? _DS.gold,
+                ),
+              if (workPref != null)
+                _StatusBadge(
+                  icon: Icons.home_work_outlined,
+                  label: workPref,
+                  color: _workPrefColors[workPref] ?? _DS.accent,
+                ),
+              if (yearsExp != null && yearsExp.isNotEmpty)
+                _StatusBadge(
+                  icon: Icons.timeline_rounded,
+                  label: '$yearsExp yrs exp',
+                  color: _DS.violet,
+                ),
+              if (targetRole != null && targetRole.isNotEmpty)
+                _StatusBadge(
+                  icon: Icons.flag_outlined,
+                  label: targetRole,
+                  color: _DS.textSecondary,
+                  maxWidth: double.infinity,
+                ),
+              if (profile.salaryExpectation != null &&
+                  profile.salaryExpectation!.isNotEmpty)
+                _StatusBadge(
+                  icon: Icons.currency_rupee_rounded,
+                  label: profile.salaryExpectation!,
+                  color: _DS.success,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final double maxWidth;
+
+  const _StatusBadge({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.maxWidth = 200,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                style: _DS.body(12, color: color.withOpacity(0.9)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Links Section ────────────────────────────────────────────────────────────
+class _LinksSection extends StatelessWidget {
+  final Profile profile;
+  const _LinksSection({required this.profile});
+
+  @override
+  Widget build(BuildContext context) {
+    final links = <_LinkItem>[
+      if (profile.githubUrl != null && profile.githubUrl!.isNotEmpty)
+        _LinkItem(Icons.code_rounded, 'GitHub', profile.githubUrl!, _DS.accent),
+      if (profile.linkedinUrl != null && profile.linkedinUrl!.isNotEmpty)
+        _LinkItem(
+          Icons.people_outline_rounded,
+          'LinkedIn',
+          profile.linkedinUrl!,
+          _DS.accent,
+        ),
+      if (profile.portfolioUrl != null && profile.portfolioUrl!.isNotEmpty)
+        _LinkItem(
+          Icons.language_rounded,
+          'Portfolio',
+          profile.portfolioUrl!,
+          _DS.gold,
+        ),
+      if (profile.twitterUrl != null && profile.twitterUrl!.isNotEmpty)
+        _LinkItem(
+          Icons.alternate_email_rounded,
+          'X / Twitter',
+          profile.twitterUrl!,
+          _DS.violet,
+        ),
+      if (profile.blogUrl != null && profile.blogUrl!.isNotEmpty)
+        _LinkItem(Icons.rss_feed_rounded, 'Blog', profile.blogUrl!, _DS.orange),
+    ];
+
+    if (links.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 28),
+        _SectionLabel(label: 'LINKS'),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            gradient: _DS.cardGradient,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _DS.border),
+          ),
+          child: Column(
+            children: links.map((l) => _LinkTile(item: l)).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LinkItem {
+  final IconData icon;
+  final String label;
+  final String url;
+  final Color color;
+  const _LinkItem(this.icon, this.label, this.url, this.color);
+}
+
+class _LinkTile extends StatelessWidget {
+  final _LinkItem item;
+  const _LinkTile({required this.item});
+
+  String _displayUrl(String url) {
+    return url
+        .replaceFirst('https://', '')
+        .replaceFirst('http://', '')
+        .replaceFirst('www.', '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: item.color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(item.icon, color: item.color, size: 16),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.label, style: _DS.heading(12)),
+                Text(
+                  _displayUrl(item.url),
+                  style: _DS.body(11, color: item.color.withOpacity(0.7)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.open_in_new_rounded, color: _DS.textMuted, size: 15),
+        ],
       ),
     );
   }
@@ -262,9 +533,7 @@ class _HeroHeader extends StatelessWidget {
       decoration: const BoxDecoration(gradient: _DS.heroGradient),
       child: Stack(
         children: [
-          // Grid texture
           Positioned.fill(child: _GridTexture()),
-          // Gold glow top-right
           Positioned(
             top: -60,
             right: -40,
@@ -279,7 +548,6 @@ class _HeroHeader extends StatelessWidget {
               ),
             ),
           ),
-          // Content
           Positioned(
             bottom: 0,
             left: 0,
@@ -404,8 +672,8 @@ class _LocationBadge extends StatelessWidget {
 // ─── Career Readiness Card ────────────────────────────────────────────────────
 class _CareerReadinessCard extends StatelessWidget {
   final int score;
-  final int skillsCount;
-  const _CareerReadinessCard({required this.score, required this.skillsCount});
+  final Profile profile;
+  const _CareerReadinessCard({required this.score, required this.profile});
 
   @override
   Widget build(BuildContext context) {
@@ -472,11 +740,14 @@ class _CareerReadinessCard extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              // _MiniStat(label: 'Skills', value: '$skillsCount'),
-              // const SizedBox(width: 16),
-              // const _MiniStat(label: 'Completed', value: '4 courses'),
-              // const SizedBox(width: 16),
-              // const _MiniStat(label: 'Rank', value: 'Top 15%'),
+              _MiniStat(label: 'Skills', value: '${profile.skills.length}'),
+              const SizedBox(width: 20),
+              if (profile.yearsOfExperience != null &&
+                  profile.yearsOfExperience!.isNotEmpty)
+                _MiniStat(
+                  label: 'Experience',
+                  value: profile.yearsOfExperience!,
+                ),
             ],
           ),
         ],
@@ -506,13 +777,6 @@ class _SkillsGrid extends StatelessWidget {
   final List<dynamic> skills;
   const _SkillsGrid({required this.skills});
 
-  static const _skillLevels = {
-    'expert': 0.95,
-    'advanced': 0.78,
-    'intermediate': 0.55,
-    'beginner': 0.30,
-  };
-
   static const _skillColors = [
     _DS.accent,
     _DS.gold,
@@ -539,10 +803,12 @@ class _SkillsGrid extends StatelessWidget {
         final color = _skillColors[idx];
         final s = e.value;
         String name = s.toString();
+        String? level;
         if (s is Map<String, dynamic>) {
           name = s['name']?.toString() ?? 'Skill';
+          level = s['level']?.toString();
         }
-        return _SkillChip(skill: name, color: color);
+        return _SkillChip(skill: name, level: level, color: color);
       }).toList(),
     );
   }
@@ -550,8 +816,9 @@ class _SkillsGrid extends StatelessWidget {
 
 class _SkillChip extends StatelessWidget {
   final String skill;
+  final String? level;
   final Color color;
-  const _SkillChip({required this.skill, required this.color});
+  const _SkillChip({required this.skill, this.level, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -572,121 +839,17 @@ class _SkillChip extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(skill, style: _DS.body(12, color: color.withOpacity(0.9))),
+          if (level != null && level!.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Text(
+              level!.toUpperCase(),
+              style: _DS
+                  .label(8)
+                  .copyWith(color: color.withOpacity(0.6), letterSpacing: 0.8),
+            ),
+          ],
         ],
       ),
-    );
-  }
-}
-
-// ─── Learning Path Card ───────────────────────────────────────────────────────
-// class _LearningPathCard extends StatelessWidget {
-//   const _LearningPathCard();
-
-//   static const _paths = [
-//     ('Flutter Advanced', 'Mobile Dev', 0.65, _DS.accent),
-//     ('System Design', 'Architecture', 0.42, _DS.gold),
-//     ('Dart Internals', 'Core Skills', 0.88, _DS.success),
-//   ];
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return _PremiumCard(
-//       child: Column(
-//         children: _paths.asMap().entries.map((e) {
-//           final (title, tag, progress, color) = e.value;
-//           return Padding(
-//             padding: EdgeInsets.only(
-//               bottom: e.key < _paths.length - 1 ? 18 : 0,
-//             ),
-//             child: _LearningPathItem(
-//               title: title,
-//               tag: tag,
-//               progress: progress,
-//               color: color,
-//             ),
-//           );
-//         }).toList(),
-//       ),
-//     );
-//   }
-// }
-
-class _LearningPathItem extends StatelessWidget {
-  final String title, tag;
-  final double progress;
-  final Color color;
-  const _LearningPathItem({
-    required this.title,
-    required this.tag,
-    required this.progress,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(
-            child: Text(
-              '${(progress * 100).toInt()}%',
-              style: GoogleFonts.dmMono(
-                fontSize: 10,
-                color: color,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(title, style: _DS.heading(13)),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      tag,
-                      style: _DS
-                          .label(8)
-                          .copyWith(color: color, letterSpacing: 0.8),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 4,
-                  backgroundColor: color.withOpacity(0.12),
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        Icon(Icons.chevron_right_rounded, color: _DS.textMuted, size: 18),
-      ],
     );
   }
 }
@@ -726,102 +889,16 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
-// ─── Insights Row ─────────────────────────────────────────────────────────────
-class _InsightsRow extends StatelessWidget {
-  const _InsightsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _InsightCard(
-            icon: Icons.trending_up_rounded,
-            color: _DS.success,
-            value: '↑ 24%',
-            label: 'Skill Growth',
-            subtitle: 'This Month',
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _InsightCard(
-            icon: Icons.visibility_outlined,
-            color: _DS.accent,
-            value: '142',
-            label: 'Profile Views',
-            subtitle: 'Last 30 days',
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _InsightCard(
-            icon: Icons.bookmark_outline_rounded,
-            color: _DS.gold,
-            value: '8',
-            label: 'Saved Jobs',
-            subtitle: 'Matching you',
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InsightCard extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String value, label, subtitle;
-
-  const _InsightCard({
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.label,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: _DS.cardGradient,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _DS.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: color, size: 16),
-          ),
-          const SizedBox(height: 10),
-          Text(value, style: _DS.display(18).copyWith(color: color)),
-          const SizedBox(height: 2),
-          Text(label, style: _DS.heading(11)),
-          Text(subtitle, style: _DS.body(10)),
-        ],
-      ),
-    );
-  }
-}
-
 // ─── Achievements ─────────────────────────────────────────────────────────────
 class _AchievementsRow extends StatelessWidget {
   final String? achievements;
   const _AchievementsRow({this.achievements});
 
   static const _defaultAchievs = [
-    (Icons.emoji_events_outlined, 'Top Learner', _DS.gold),
-    (Icons.bolt_rounded, 'Fast Tracker', _DS.accent),
-    (Icons.verified_outlined, 'Verified Pro', _DS.success),
-    (Icons.star_outline_rounded, 'Rising Star', _DS.violet),
+    // (Icons.emoji_events_outlined, 'Top Learner', _DS.gold),
+    // (Icons.bolt_rounded, 'Fast Tracker', _DS.accent),
+    // (Icons.verified_outlined, 'Verified Pro', _DS.success),
+    // (Icons.star_outline_rounded, 'Rising Star', _DS.violet),
   ];
 
   @override
@@ -829,23 +906,23 @@ class _AchievementsRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel(label: 'ACHIEVEMENTS'),
-        const SizedBox(height: 14),
-        if (achievements != null && achievements!.isNotEmpty)
-          _InfoCard(
-            icon: Icons.workspace_premium_outlined,
-            iconColor: _DS.gold,
-            iconBg: _DS.goldDim,
-            content: achievements!,
-          )
-        else
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: _defaultAchievs.map((a) {
-              final (icon, label, color) = a;
-              return _AchievementBadge(icon: icon, label: label, color: color);
-            }).toList(),
-          ),
+        // _SectionLabel(label: 'ACHIEVEMENTS'),
+        // const SizedBox(height: 14),
+        // if (achievements != null && achievements!.isNotEmpty)
+        //   _InfoCard(
+        //     icon: Icons.workspace_premium_outlined,
+        //     iconColor: _DS.gold,
+        //     iconBg: _DS.goldDim,
+        //     content: achievements!,
+        //   )
+        // else
+        //   Row(
+        //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        //     children: _defaultAchievs.map((a) {
+        //       final (icon, label, color) = a;
+        //       return _AchievementBadge(icon: icon, label: label, color: color);
+        //     }).toList(),
+        //   ),
       ],
     );
   }
@@ -878,70 +955,6 @@ class _AchievementBadge extends StatelessWidget {
         ),
         const SizedBox(height: 7),
         Text(label, style: _DS.body(10), textAlign: TextAlign.center),
-      ],
-    );
-  }
-}
-
-// ─── Action Buttons ───────────────────────────────────────────────────────────
-class _ActionButtons extends StatelessWidget {
-  final VoidCallback onDownload, onEdit;
-  const _ActionButtons({required this.onDownload, required this.onEdit});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: onDownload,
-            child: Container(
-              height: 52,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFD4A853), Color(0xFFF5C96A)],
-                ),
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: _DS.gold.withOpacity(0.35),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.download_rounded, color: _DS.bg, size: 18),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Download Resume',
-                    style: _DS.heading(13).copyWith(color: _DS.bg),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        GestureDetector(
-          onTap: onEdit,
-          child: Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: _DS.surfaceCard,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _DS.border),
-            ),
-            child: const Icon(
-              Icons.edit_outlined,
-              color: _DS.textSecondary,
-              size: 20,
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -1158,6 +1171,30 @@ class _ErrorView extends StatelessWidget {
   }
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/// Computes career readiness 0–100 based on filled profile fields.
+int _computeReadinessScore(Profile profile) {
+  int score = 0;
+  if (profile.name != null && profile.name!.isNotEmpty) score += 10;
+  if (profile.jobTitle != null && profile.jobTitle!.isNotEmpty) score += 8;
+  if (profile.bio != null && profile.bio!.isNotEmpty) score += 8;
+  if (profile.location != null && profile.location!.isNotEmpty) score += 4;
+  if (profile.skills.isNotEmpty) score += 15;
+  if (profile.skills.length >= 5) score += 5;
+  if (profile.education != null && profile.education!.isNotEmpty) score += 10;
+  if (profile.experience != null && profile.experience!.isNotEmpty) score += 12;
+  if (profile.projects != null && profile.projects!.isNotEmpty) score += 8;
+  if (profile.certifications != null && profile.certifications!.isNotEmpty)
+    score += 5;
+  if (profile.githubUrl != null && profile.githubUrl!.isNotEmpty) score += 5;
+  if (profile.linkedinUrl != null && profile.linkedinUrl!.isNotEmpty)
+    score += 5;
+  if (profile.portfolioUrl != null && profile.portfolioUrl!.isNotEmpty)
+    score += 5;
+  return score.clamp(0, 100);
+}
+
 String? _formatJsonbList(List<dynamic>? list) {
   if (list == null || list.isEmpty) return null;
   return list
@@ -1170,6 +1207,7 @@ String? _formatJsonbList(List<dynamic>? list) {
           final end = e['isCurrent'] == true
               ? 'Present'
               : (e['endYear'] ?? e['endDate'] ?? '');
+          final desc = e['description'] ?? e['field'] ?? '';
 
           String res = title.toString();
           if (subtitle.toString().isNotEmpty) res += ' – $subtitle';
@@ -1177,6 +1215,7 @@ String? _formatJsonbList(List<dynamic>? list) {
             res +=
                 '\n${start ?? ''}${start != null && end.toString().isNotEmpty ? ' – ' : ''}${end ?? ''}';
           }
+          if (desc.toString().isNotEmpty) res += '\n$desc';
           return res;
         }
         return e.toString();

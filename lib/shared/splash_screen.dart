@@ -2,14 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Vibrant Modern Animated Splash Screen
+/// Premium Dark Animated Splash Screen — SkillScope
 ///
-/// Features:
-/// - Bold color scheme
-/// - Morphing shapes
-/// - Staggered animations
-/// - Geometric patterns
-/// - Playful energy
+/// Design language:
+/// - Deep navy background (#060D1F)
+/// - Glowing indigo/cyan gradient palette
+/// - Constellation particle field
+/// - Glassmorphic logo card with animated glow
+/// - Sora-style bold wordmark with gradient shimmer
+/// - Expanding ring ripples + progress bar
 class VibrantSplashScreen extends StatefulWidget {
   final VoidCallback onSplashComplete;
   final Duration animationDuration;
@@ -17,7 +18,7 @@ class VibrantSplashScreen extends StatefulWidget {
   const VibrantSplashScreen({
     Key? key,
     required this.onSplashComplete,
-    this.animationDuration = const Duration(seconds: 3),
+    this.animationDuration = const Duration(milliseconds: 3200),
   }) : super(key: key);
 
   @override
@@ -26,381 +27,399 @@ class VibrantSplashScreen extends StatefulWidget {
 
 class _VibrantSplashScreenState extends State<VibrantSplashScreen>
     with TickerProviderStateMixin {
-  late AnimationController _shapeController;
+  // Core controllers
+  late AnimationController _logoController;
   late AnimationController _textController;
   late AnimationController _progressController;
-  late List<AnimationController> _floatControllers;
+  late AnimationController _pulseController;
+  late AnimationController _ringController;
+  late AnimationController _starController;
+
+  // Logo animations
+  late Animation<double> _logoScale;
+  late Animation<double> _logoRotate;
+  late Animation<double> _logoOpacity;
+
+  // Text animations
+  late Animation<double> _textOpacity;
+  late Animation<Offset> _textSlide;
+
+  // Glow pulse
+  late Animation<double> _glowPulse;
+
+  // Stars
+  late List<_Star> _stars;
+  final _random = math.Random();
 
   @override
   void initState() {
     super.initState();
-    _initializeAnimations();
-    _startAnimation();
+    _generateStars();
+    _initControllers();
+    _initAnimations();
+    _startSequence();
   }
 
-  void _initializeAnimations() {
-    _shapeController = AnimationController(
-      duration: const Duration(milliseconds: 1800),
+  void _generateStars() {
+    _stars = List.generate(60, (i) => _Star(random: _random));
+  }
+
+  void _initControllers() {
+    _logoController = AnimationController(
+      duration: const Duration(milliseconds: 900),
       vsync: this,
     );
-
     _textController = AnimationController(
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 700),
       vsync: this,
     );
-
     _progressController = AnimationController(
       duration: widget.animationDuration,
       vsync: this,
     );
+    _pulseController = AnimationController(
+      duration: const Duration(milliseconds: 3000),
+      vsync: this,
+    )..repeat(reverse: true);
+    _ringController = AnimationController(
+      duration: const Duration(milliseconds: 2800),
+      vsync: this,
+    )..repeat();
+    _starController = AnimationController(
+      duration: const Duration(seconds: 8),
+      vsync: this,
+    )..repeat();
+  }
 
-    _floatControllers = List.generate(
-      3,
-      (index) => AnimationController(
-        duration: Duration(seconds: 3 + index),
-        vsync: this,
-      )..repeat(),
+  void _initAnimations() {
+    // Logo: elastic scale-in with slight rotation
+    _logoScale = Tween<double>(begin: 0.2, end: 1.0).animate(
+      CurvedAnimation(parent: _logoController, curve: Curves.elasticOut),
+    );
+    _logoRotate = Tween<double>(
+      begin: -0.3,
+      end: 0.0,
+    ).animate(CurvedAnimation(parent: _logoController, curve: Curves.easeOut));
+    _logoOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _logoController,
+        curve: const Interval(0.0, 0.4, curve: Curves.easeIn),
+      ),
+    );
+
+    // Text: fade + slide up
+    _textOpacity = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
+    _textSlide = Tween<Offset>(
+      begin: const Offset(0, 0.4),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _textController, curve: Curves.easeOut));
+
+    // Glow pulse
+    _glowPulse = Tween<double>(begin: 0.6, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
   }
 
-  void _startAnimation() {
-    _shapeController.forward();
-    Future.delayed(const Duration(milliseconds: 300), () {
-      if (mounted) {
-        _textController.forward();
-      }
+  void _startSequence() {
+    _logoController.forward();
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) _textController.forward();
     });
     _progressController.forward().then((_) {
-      widget.onSplashComplete();
+      if (mounted) widget.onSplashComplete();
     });
   }
 
   @override
   void dispose() {
-    _shapeController.dispose();
+    _logoController.dispose();
     _textController.dispose();
     _progressController.dispose();
-    for (var controller in _floatControllers) {
-      controller.dispose();
-    }
+    _pulseController.dispose();
+    _ringController.dispose();
+    _starController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.of(context).size.width < 600;
+    final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      body: Container(
+      backgroundColor: const Color(0xFF060D1F),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 1. Particle star field
+          AnimatedBuilder(
+            animation: _starController,
+            builder: (_, __) => CustomPaint(
+              painter: _StarFieldPainter(
+                stars: _stars,
+                progress: _starController.value,
+              ),
+              size: size,
+            ),
+          ),
+
+          // 2. Ambient radial glow behind logo
+          AnimatedBuilder(
+            animation: _glowPulse,
+            builder: (_, __) => Center(
+              child: Container(
+                width: size.width * 0.85,
+                height: size.width * 0.85,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(
+                        0xFF6366F1,
+                      ).withOpacity(0.13 * _glowPulse.value),
+                      const Color(
+                        0xFF06B6D4,
+                      ).withOpacity(0.06 * _glowPulse.value),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. Expanding ring ripples
+          AnimatedBuilder(
+            animation: _ringController,
+            builder: (_, __) => Stack(
+              alignment: Alignment.center,
+              children: [
+                _buildRing(size, _ringController.value, 0.0, 160),
+                _buildRing(size, _ringController.value, 0.33, 260),
+                _buildRing(size, _ringController.value, 0.66, 380),
+              ],
+            ),
+          ),
+
+          // 4. Main content
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Logo card
+                AnimatedBuilder(
+                  animation: _logoController,
+                  builder: (_, child) => FadeTransition(
+                    opacity: _logoOpacity,
+                    child: Transform.rotate(
+                      angle: _logoRotate.value,
+                      child: Transform.scale(
+                        scale: _logoScale.value,
+                        child: child,
+                      ),
+                    ),
+                  ),
+                  child: _buildLogoCard(),
+                ),
+
+                const SizedBox(height: 40),
+
+                // App name + tagline
+                FadeTransition(
+                  opacity: _textOpacity,
+                  child: SlideTransition(
+                    position: _textSlide,
+                    child: _buildTextBlock(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 5. Bottom progress
+          Positioned(
+            bottom: 52,
+            left: 0,
+            right: 0,
+            child: FadeTransition(
+              opacity: _textOpacity,
+              child: _buildProgress(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Expanding ring at staggered phase offsets
+  Widget _buildRing(
+    Size size,
+    double t,
+    double phaseOffset,
+    double maxDiameter,
+  ) {
+    final phase = ((t + phaseOffset) % 1.0);
+    final scale = phase;
+    final opacity = (1.0 - phase) * 0.5;
+
+    return Center(
+      child: Opacity(
+        opacity: opacity,
+        child: Container(
+          width: maxDiameter * scale,
+          height: maxDiameter * scale,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF6366F1), width: 0.8),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Glassmorphic logo card
+  Widget _buildLogoCard() {
+    return AnimatedBuilder(
+      animation: _glowPulse,
+      builder: (_, child) => Container(
+        width: 120,
+        height: 120,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
+          borderRadius: BorderRadius.circular(30),
+          gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Colors.white, Colors.grey[100]!],
+            colors: [Color(0xFF0F1428), Color(0xFF1E0F3C)],
           ),
-        ),
-        child: Stack(
-          children: [
-            // Background floating shapes
-            _buildFloatingShapes(),
-
-            // Main content
-            Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Animated logo shape
-                  _buildAnimatedShape(isMobile),
-                  SizedBox(height: MediaQuery.of(context).size.height * 0.1),
-
-                  // Animated text with reveal
-                  _buildRevealText(),
-                ],
-              ),
+          border: Border.all(
+            color: const Color(
+              0xFF6366F1,
+            ).withOpacity(0.3 + 0.1 * _glowPulse.value),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(
+                0xFF6366F1,
+              ).withOpacity(0.25 * _glowPulse.value),
+              blurRadius: 40,
+              spreadRadius: 8,
             ),
-
-            // Bottom progress with step indicators
-            Positioned(
-              bottom: 50,
-              left: 0,
-              right: 0,
-              child: _buildStepProgress(),
+            BoxShadow(
+              color: const Color(
+                0xFF06B6D4,
+              ).withOpacity(0.10 * _glowPulse.value),
+              blurRadius: 60,
+              spreadRadius: 4,
             ),
           ],
         ),
+        child: child,
       ),
+      child: Center(child: _buildLogoIcon()),
     );
   }
 
-  /// Build floating background shapes
-  Widget _buildFloatingShapes() {
-    return Stack(
-      children: [
-        // Floating square 1
-        Positioned(
-          top: 80,
-          left: 20,
-          child: AnimatedBuilder(
-            animation: _floatControllers[0],
-            builder: (context, child) {
-              return Transform.translate(
-                offset: Offset(
-                  0,
-                  math.sin(_floatControllers[0].value * 2 * math.pi) * 20,
-                ),
-                child: child,
-              );
-            },
-            child: Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: const Color(0xFF7C3AED).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: const Color(0xFF7C3AED).withOpacity(0.3),
-                  width: 2,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Floating circle 1
-        Positioned(
-          top: 150,
-          right: 30,
-          child: AnimatedBuilder(
-            animation: _floatControllers[1],
-            builder: (context, child) {
-              return Transform.translate(
-                offset: Offset(
-                  math.cos(_floatControllers[1].value * 2 * math.pi) * 15,
-                  math.sin(_floatControllers[1].value * 2 * math.pi) * 15,
-                ),
-                child: child,
-              );
-            },
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFF06B6D4).withOpacity(0.15),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF06B6D4).withOpacity(0.3),
-                  width: 1.5,
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Floating triangle 1
-        Positioned(
-          bottom: 100,
-          left: 40,
-          child: AnimatedBuilder(
-            animation: _floatControllers[2],
-            builder: (context, child) {
-              return Transform.rotate(
-                angle: _floatControllers[2].value * 2 * math.pi,
-                child: child,
-              );
-            },
-            child: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF59E0B).withOpacity(0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Center(
-                child: CustomPaint(
-                  painter: TrianglePainter(
-                    color: const Color(0xFFF59E0B).withOpacity(0.4),
-                  ),
-                  size: const Size(30, 30),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+  /// SVG-equivalent logo icon drawn with CustomPaint
+  Widget _buildLogoIcon() {
+    return CustomPaint(size: const Size(72, 72), painter: _LogoPainter());
   }
 
-  /// Build animated shape (morphing elements)
-  Widget _buildAnimatedShape(bool isMobile) {
-    final size = isMobile ? 140.0 : 180.0;
-
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        // Background glow
-        AnimatedBuilder(
-          animation: _shapeController,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: 1.0 + (_shapeController.value * 0.2),
-              child: Opacity(
-                opacity: 1.0 - _shapeController.value * 0.3,
-                child: Container(
-                  width: size * 1.3,
-                  height: size * 1.3,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        const Color(0xFF7C3AED).withOpacity(0.3),
-                        const Color(0xFF7C3AED).withOpacity(0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-
-        // Main animated logo
-        AnimatedBuilder(
-          animation: _shapeController,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: Tween<double>(begin: 0, end: 1).evaluate(
-                CurvedAnimation(
-                  parent: _shapeController,
-                  curve: Curves.elasticOut,
-                ),
-              ),
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [const Color(0xFF7C3AED), const Color(0xFF06B6D4)],
-                  ),
-                  borderRadius: BorderRadius.circular(size * 0.25),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF7C3AED).withOpacity(0.4),
-                      blurRadius: 30,
-                      spreadRadius: 10,
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: Icon(
-                    Icons.trending_up_rounded,
-                    size: size * 0.5,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  /// Build reveal text animation
-  Widget _buildRevealText() {
-    return FadeTransition(
-      opacity: _textController,
-      child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero)
-            .animate(
-              CurvedAnimation(parent: _textController, curve: Curves.easeOut),
-            ),
-        child: Column(
-          children: [
-            // Title with gradient
-            ShaderMask(
-              shaderCallback: (bounds) => LinearGradient(
-                colors: [const Color(0xFF7C3AED), const Color(0xFF06B6D4)],
-              ).createShader(bounds),
-              child: Text(
-                'SkillScope',
-                style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                  fontSize: 52,
-                  letterSpacing: -1,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Subtitle
-            Text(
-              'Elevate Your Professional Presence',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Colors.grey[700],
-                fontWeight: FontWeight.w600,
-                fontSize: 16,
-                letterSpacing: 0.3,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Build step-based progress indicator
-  Widget _buildStepProgress() {
+  /// App name with gradient + tagline
+  Widget _buildTextBlock(BuildContext context) {
     return Column(
       children: [
-        // Step indicators
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(
-            4,
-            (index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: AnimatedBuilder(
-                animation: _progressController,
-                builder: (context, child) {
-                  final progress = _progressController.value;
-                  final stepProgress = (progress - (index * 0.25)) * 4;
-                  final isActive = stepProgress.clamp(0.0, 1.0) > 0;
+        ShaderMask(
+          shaderCallback: (bounds) => const LinearGradient(
+            colors: [Color(0xFFA5B4FC), Color(0xFF67E8F9), Color(0xFFE0F2FE)],
+            stops: [0.0, 0.55, 1.0],
+          ).createShader(bounds),
+          child: Text(
+            'SkillScope',
+            style: Theme.of(context).textTheme.displaySmall?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 44,
+              letterSpacing: -1.5,
+              height: 1,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'ELEVATE YOUR PROFESSIONAL PRESENCE',
+          style: TextStyle(
+            color: const Color(0xFF94A3F0).withOpacity(0.6),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w300,
+            letterSpacing: 3.0,
+          ),
+        ),
+      ],
+    );
+  }
 
-                  return Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isActive
-                          ? Color.lerp(
-                              const Color(0xFF7C3AED),
-                              const Color(0xFF06B6D4),
-                              stepProgress.clamp(0.0, 1.0),
-                            )
-                          : Colors.grey[300],
-                    ),
-                  );
-                },
+  /// Slim progress bar + dot indicators
+  Widget _buildProgress(BuildContext context) {
+    return Column(
+      children: [
+        // Progress bar
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 110),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: AnimatedBuilder(
+              animation: _progressController,
+              builder: (_, __) => LinearProgressIndicator(
+                value: _progressController.value,
+                minHeight: 2,
+                backgroundColor: Colors.white.withOpacity(0.06),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  Color.lerp(
+                    const Color(0xFF6366F1),
+                    const Color(0xFF06B6D4),
+                    _progressController.value,
+                  )!,
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
-
-        // Progress text
+        const SizedBox(height: 14),
+        // Step dots
         AnimatedBuilder(
           animation: _progressController,
-          builder: (context, child) {
-            final percent = (_progressController.value * 100).toInt();
-            return Text(
-              '$percent%',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: const Color(0xFF7C3AED),
-                fontWeight: FontWeight.w600,
-              ),
+          builder: (_, __) {
+            final step = (_progressController.value * 4).floor().clamp(0, 3);
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(4, (i) {
+                final active = i <= step;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOut,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: active ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    color: active
+                        ? const Color(0xFF818CF8)
+                        : Colors.white.withOpacity(0.12),
+                    boxShadow: active
+                        ? [
+                            BoxShadow(
+                              color: const Color(0xFF6366F1).withOpacity(0.7),
+                              blurRadius: 8,
+                            ),
+                          ]
+                        : null,
+                  ),
+                );
+              }),
             );
           },
         ),
@@ -409,27 +428,148 @@ class _VibrantSplashScreenState extends State<VibrantSplashScreen>
   }
 }
 
-/// Custom triangle painter for geometric shapes
-class TrianglePainter extends CustomPainter {
-  final Color color;
+// ---------------------------------------------------------------------------
+// Logo Painter — draws the S + network nodes + arrow
+// ---------------------------------------------------------------------------
 
-  TrianglePainter({required this.color});
-
+class _LogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
+    final w = size.width;
+    final h = size.height;
 
+    // Gradient for S stroke
+    final sGrad = Paint()
+      ..shader = LinearGradient(
+        colors: [const Color(0xFF60A5FA), const Color(0xFF818CF8)],
+      ).createShader(Rect.fromLTWH(0, 0, w, h))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5.5
+      ..strokeCap = StrokeCap.round;
+
+    // S-curve path
     final path = Path();
-    // Triangle path
-    final trianglePath = Path();
-    trianglePath.moveTo(size.width / 2, 0);
-    trianglePath.lineTo(size.width, size.height);
-    trianglePath.lineTo(0, size.height);
-    trianglePath.close();
+    path.moveTo(w * 0.65, h * 0.16);
+    path.cubicTo(w * 0.65, h * 0.16, w * 0.25, h * 0.16, w * 0.25, h * 0.35);
+    path.cubicTo(w * 0.25, h * 0.54, w * 0.72, h * 0.46, w * 0.72, h * 0.65);
+    path.cubicTo(w * 0.72, h * 0.84, w * 0.30, h * 0.84, w * 0.30, h * 0.84);
+    canvas.drawPath(path, sGrad);
 
-    canvas.drawPath(trianglePath, paint);
+    // Arrow diagonal
+    final arrowGrad = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: [const Color(0xFF818CF8), const Color(0xFF67E8F9)],
+      ).createShader(Rect.fromLTWH(0, 0, w, h))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4.0
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawLine(
+      Offset(w * 0.22, h * 0.82),
+      Offset(w * 0.78, h * 0.18),
+      arrowGrad,
+    );
+
+    // Arrowhead
+    final arrowHead = Path();
+    arrowHead.moveTo(w * 0.56, h * 0.18);
+    arrowHead.lineTo(w * 0.78, h * 0.18);
+    arrowHead.lineTo(w * 0.78, h * 0.40);
+    canvas.drawPath(arrowHead, arrowGrad..style = PaintingStyle.stroke);
+
+    // Network nodes
+    final nodePaint = Paint()..style = PaintingStyle.fill;
+    final nodes = [
+      [w * 0.25, h * 0.35, 3.5, const Color(0xFF818CF8), 0.85],
+      [w * 0.72, h * 0.65, 3.5, const Color(0xFF818CF8), 0.85],
+      [w * 0.50, h * 0.50, 2.5, const Color(0xFF60A5FA), 0.60],
+      [w * 0.38, h * 0.28, 2.0, const Color(0xFF60A5FA), 0.50],
+      [w * 0.62, h * 0.72, 2.0, const Color(0xFF60A5FA), 0.50],
+    ];
+
+    final linePaint = Paint()
+      ..color = const Color(0xFF818CF8).withOpacity(0.35)
+      ..strokeWidth = 0.7;
+
+    // Draw connector lines first
+    canvas.drawLine(
+      Offset(w * 0.25, h * 0.35),
+      Offset(w * 0.50, h * 0.50),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.50, h * 0.50),
+      Offset(w * 0.72, h * 0.65),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.38, h * 0.28),
+      Offset(w * 0.50, h * 0.50),
+      linePaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.62, h * 0.72),
+      Offset(w * 0.50, h * 0.50),
+      linePaint,
+    );
+
+    // Draw nodes
+    for (final n in nodes) {
+      nodePaint.color = (n[3] as Color).withOpacity(n[4] as double);
+      canvas.drawCircle(
+        Offset(n[0] as double, n[1] as double),
+        n[2] as double,
+        nodePaint,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(TrianglePainter oldDelegate) => false;
+  bool shouldRepaint(_LogoPainter old) => false;
+}
+
+// ---------------------------------------------------------------------------
+// Star particle
+// ---------------------------------------------------------------------------
+
+class _Star {
+  final double x;
+  final double y;
+  final double radius;
+  final double speed;
+  final double phase;
+
+  _Star({required math.Random random})
+    : x = random.nextDouble(),
+      y = random.nextDouble(),
+      radius = random.nextDouble() * 1.3 + 0.2,
+      speed = random.nextDouble() * 0.6 + 0.2,
+      phase = random.nextDouble() * math.pi * 2;
+}
+
+class _StarFieldPainter extends CustomPainter {
+  final List<_Star> stars;
+  final double progress;
+
+  _StarFieldPainter({required this.stars, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.fill;
+    for (final s in stars) {
+      final alpha =
+          0.10 + 0.35 * math.sin(progress * math.pi * 2 * s.speed + s.phase);
+      paint.color = const Color(0xFF94A3FF).withOpacity(alpha.clamp(0.0, 1.0));
+      canvas.drawCircle(
+        Offset(s.x * size.width, s.y * size.height),
+        s.radius,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StarFieldPainter old) => old.progress != progress;
 }
